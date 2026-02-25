@@ -15,6 +15,7 @@ const Classes = () => {
     const [isFormOpen, setIsFormOpen] = useState(false);
     const [isAssignOpen, setIsAssignOpen] = useState(false);
     const [selectedClass, setSelectedClass] = useState<any>(null);
+    const [editingClass, setEditingClass] = useState<any>(null);
     const [viewClass, setViewClass] = useState<any>(null);
     const [searchTerm, setSearchTerm] = useState('');
     const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
@@ -43,7 +44,9 @@ const Classes = () => {
                 api.get('/teachers')
             ]);
             setSubjects(subjRes.data.subjects || []);
-            setTeachers(teachRes.data.teachers || []);
+            const teachersList = teachRes.data.teachers || [];
+            teachersList.sort((a: any, b: any) => (a.user?.name || a.User?.name || '').localeCompare(b.user?.name || b.User?.name || ''));
+            setTeachers(teachersList);
         } catch (error) {
             console.error("Failed to fetch dropdowns", error);
         }
@@ -57,13 +60,24 @@ const Classes = () => {
     const handleCreateClass = async (e: React.FormEvent) => {
         e.preventDefault();
         try {
-            await api.post('/classes', formData);
+            if (editingClass) {
+                await api.put(`/classes/${editingClass.id}`, formData);
+            } else {
+                await api.post('/classes', formData);
+            }
             fetchClasses();
             setIsFormOpen(false);
+            setEditingClass(null);
             setFormData({ name: '', grade_level: '' });
         } catch (error) {
             alert('Failed to create class');
         }
+    };
+
+    const handleEditClass = (classItem: any) => {
+        setEditingClass(classItem);
+        setFormData({ name: classItem.name || '', grade_level: classItem.grade_level || '' });
+        setIsFormOpen(true);
     };
 
     const handleAssignSubject = async (e: React.FormEvent) => {
@@ -174,6 +188,7 @@ const Classes = () => {
                                     setIsViewStudentsOpen(true);
                                 }}
                                 onDeleteClass={handleDeleteClass}
+                                onEditClass={handleEditClass}
                             />
                         ))
                     ) : (
@@ -193,11 +208,11 @@ const Classes = () => {
                 <div className="fixed inset-0 bg-slate-950/20 backdrop-blur-md flex items-center justify-center z-[100] p-4">
                     <div className="bg-white rounded-3xl shadow-2xl w-full max-w-md overflow-hidden border border-white/20 fade-in scale-in">
                         <div className="bg-slate-50 p-6 border-b border-slate-100 flex justify-between items-center">
-                            <div>
-                                <h2 className="text-xl font-black text-slate-900 tracking-tight">New Academic Unit</h2>
-                                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mt-1">Administrative Creation</p>
-                            </div>
-                            <button onClick={() => setIsFormOpen(false)} className="bg-white text-slate-400 hover:text-slate-600 p-2 rounded-xl border border-slate-200 transition-all"><X className="w-5 h-5" /></button>
+                                        <div>
+                                            <h2 className="text-xl font-black text-slate-900 tracking-tight">{editingClass ? 'Edit Academic Unit' : 'New Academic Unit'}</h2>
+                                            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mt-1">Administrative Creation</p>
+                                        </div>
+                                        <button onClick={() => { setIsFormOpen(false); setEditingClass(null); setFormData({ name: '', grade_level: '' }); }} className="bg-white text-slate-400 hover:text-slate-600 p-2 rounded-xl border border-slate-200 transition-all"><X className="w-5 h-5" /></button>
                         </div>
                         <form onSubmit={handleCreateClass} className="p-8 space-y-6">
                             <Input

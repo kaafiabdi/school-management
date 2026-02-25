@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Plus, Search, Filter, LayoutGrid, List as ListIcon, Trash2, Edit } from 'lucide-react';
 import api from '../services/api';
+import { getImageUrl } from '../utils/getImageUrl';
 import StudentCard from '../components/StudentCard';
 import StudentForm from '../components/StudentForm';
 import Table from '../components/Table';
@@ -72,7 +73,7 @@ const Students = () => {
                 <div className="flex items-center gap-3">
                     <div className="w-10 h-10 bg-blue-100 rounded-full flex items-center justify-center text-blue-600 font-bold overflow-hidden">
                         {student.profile_picture ? (
-                            <img src={student.profile_picture} alt={student.name} className="w-full h-full object-cover" />
+                            <img src={getImageUrl(student.profile_picture)} alt={student.name} className="w-full h-full object-cover" />
                         ) : (
                             <span>{student.user?.name?.charAt(0).toUpperCase() || 'S'}</span>
                         )}

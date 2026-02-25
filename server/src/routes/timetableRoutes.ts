@@ -9,7 +9,7 @@ import {
     getTeacherWorkload,
     getRoomOccupancy
 } from '../controllers/timetableController';
-import { authenticate, authorize } from '../middleware/authMiddleware';
+import { authenticateToken as authenticate, authorize } from '../middleware/authMiddleware';
 
 const router = Router();
 

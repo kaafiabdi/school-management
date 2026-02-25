@@ -2,13 +2,17 @@ import { Request, Response } from 'express';
 import { Student, User, Class } from '../models';
 import { Op } from 'sequelize';
 import sequelize from '../config/database';
-
+import fs from 'fs';
+import path from 'path';
 import bcrypt from 'bcryptjs';
+
+const getBaseUrl = () => process.env.BASE_URL || `http://localhost:${process.env.PORT || 5000}`;
 
 export const createStudent = async (req: Request, res: Response) => {
     const t = await sequelize.transaction();
     try {
-        const { name, email, password, dob, address, phone, parent_id, class_id, profile_picture, gender, emergency_contact } = req.body;
+        const { name, email, password, dob, address, phone, parent_id, class_id, gender, emergency_contact } = req.body;
+        const profile_picture = (req as any).file ? `${getBaseUrl()}/uploads/${(req as any).file.filename}` : null;
 
         // Validation
         if (!name || !email || !password || !dob || !address || !phone || !gender) {
@@ -247,7 +251,7 @@ export const updateStudent = async (req: Request, res: Response) => {
     try {
         const { id } = req.params;
         const studentId = Number(id);
-        const { name, email, dob, address, phone, class_id, profile_picture, gender, emergency_contact } = req.body;
+        const { name, email, dob, address, phone, class_id, gender, emergency_contact } = req.body;
 
         const student = await Student.findByPk(studentId);
         if (!student) {
@@ -265,15 +269,34 @@ export const updateStudent = async (req: Request, res: Response) => {
         }
 
         // Update Student details
-        await student.update({
+        const updateData: any = {
             dob,
             address,
             phone,
             class_id,
-            profile_picture,
             gender,
             emergency_contact
-        }, { transaction: t });
+        };
+
+        if ((req as any).file) {
+            // Delete old picture if it exists (handle stored full URL or relative path)
+            if (student.profile_picture) {
+                let storedPath = student.profile_picture as string;
+                try {
+                    if (storedPath.startsWith('http')) {
+                        const u = new URL(storedPath);
+                        storedPath = u.pathname; // e.g. /uploads/filename
+                    }
+                } catch (e) {
+                    // ignore and use storedPath as-is
+                }
+                const oldPath = path.join(__dirname, '../../', storedPath);
+                if (fs.existsSync(oldPath)) fs.unlinkSync(oldPath);
+            }
+            updateData.profile_picture = `${getBaseUrl()}/uploads/${(req as any).file.filename}`;
+        }
+
+        await student.update(updateData, { transaction: t });
 
         await t.commit();
         res.status(200).json({ message: 'Student updated successfully', student });
@@ -296,6 +319,19 @@ export const deleteStudent = async (req: Request, res: Response) => {
 
         const userId = student.user_id;
 
+        // Delete picture file if it exists
+        if (student.profile_picture) {
+            let storedPath = student.profile_picture as string;
+            try {
+                if (storedPath.startsWith('http')) {
+                    const u = new URL(storedPath);
+                    storedPath = u.pathname;
+                }
+            } catch (e) {}
+            const picPath = path.join(__dirname, '../../', storedPath);
+            if (fs.existsSync(picPath)) fs.unlinkSync(picPath);
+        }
+
         // Delete Student profile first
         await student.destroy({ transaction: t });
 
@@ -307,5 +343,18 @@ export const deleteStudent = async (req: Request, res: Response) => {
     } catch (error: any) {
         await t.rollback();
         res.status(500).json({ message: 'Error deleting student', error: error.message });
+    }
+};
+
+export const getStudentsByClass = async (req: Request, res: Response) => {
+    try {
+        const { classId } = req.params;
+        const students = await Student.findAll({
+            where: { class_id: classId },
+            include: [{ model: User, as: 'user', attributes: ['id', 'name', 'email'] }]
+        });
+        res.status(200).json(students);
+    } catch (error: any) {
+        res.status(500).json({ message: 'Error fetching students by class', error: error.message });
     }
 };

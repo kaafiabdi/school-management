@@ -10,6 +10,7 @@ import {
     Trash2,
     CheckSquare
 } from 'lucide-react';
+import HasRole from '../components/Layout/HasRole';
 
 interface Notification {
     id: number;
@@ -17,6 +18,7 @@ interface Notification {
     type: 'info' | 'alert' | 'success';
     is_read: boolean;
     createdAt: string;
+    link?: string;
 }
 
 const Notifications = () => {
@@ -164,24 +166,29 @@ const Notifications = () => {
                                             <Clock className="w-3 h-3" />
                                             {new Date(notification.createdAt).toLocaleDateString()} at {new Date(notification.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                                         </div>
-                                        {!notification.is_read && (
+                                        {notification.link && (
                                             <button
-                                                onClick={() => markAsRead(notification.id)}
-                                                className="text-[10px] font-black text-primary uppercase tracking-widest hover:underline"
+                                                onClick={() => {
+                                                    markAsRead(notification.id);
+                                                    window.location.href = notification.link!;
+                                                }}
+                                                className="text-[10px] font-black text-rose-500 uppercase tracking-widest hover:underline"
                                             >
-                                                Mark as read
+                                                View
                                             </button>
                                         )}
                                     </div>
                                 </div>
-                                <div className="opacity-0 group-hover:opacity-100 transition-opacity absolute right-4 top-1/2 -translate-y-1/2 flex gap-2">
-                                    <button
-                                        onClick={() => deleteNotification(notification.id)}
-                                        className="p-2 text-slate-400 hover:text-rose-500 hover:bg-rose-50 rounded-xl transition-all"
-                                    >
-                                        <Trash2 className="w-4 h-4" />
-                                    </button>
-                                </div>
+                                <HasRole allowed={["admin","teacher"]}>
+                                    <div className="opacity-0 group-hover:opacity-100 transition-opacity absolute right-4 top-1/2 -translate-y-1/2 flex gap-2">
+                                        <button
+                                            onClick={() => deleteNotification(notification.id)}
+                                            className="p-2 text-slate-400 hover:text-rose-500 hover:bg-rose-50 rounded-xl transition-all"
+                                        >
+                                            <Trash2 className="w-4 h-4" />
+                                        </button>
+                                    </div>
+                                </HasRole>
                             </div>
                         </Card>
                     ))

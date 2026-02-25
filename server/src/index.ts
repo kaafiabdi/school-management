@@ -1,6 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
+import path from 'path';
 import { connectDB } from './config/database';
 import sequelize from './config/database';
 import './models'; // Import all models and associations
@@ -27,6 +28,9 @@ const PORT = process.env.PORT || 5000;
 app.use(cors());
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
+
+// Static uploads folder
+app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
 
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes); // Admin user management
@@ -68,7 +72,9 @@ const seedAdmin = async () => {
 
 const startServer = async () => {
     await connectDB();
-    await sequelize.sync({ alter: true }); // Sync models and update schema if needed
+    // Avoid automatic schema alterations during dev to prevent ALTER errors
+    // Use plain sync() to create missing tables without altering existing ones
+    await sequelize.sync();
     await seedAdmin();
     const server = app.listen(PORT, () => {
         console.log(`Server is running on port ${PORT}`);

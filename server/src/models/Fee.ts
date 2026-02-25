@@ -10,6 +10,7 @@ class Fee extends Model {
     public type!: string;
     public description!: string;
     public student_id!: number;
+    public late_fee!: number;
 }
 
 Fee.init(
@@ -46,6 +47,11 @@ Fee.init(
                 model: Student,
                 key: 'id',
             },
+        },
+        late_fee: {
+            type: DataTypes.DECIMAL(10, 2),
+            allowNull: false,
+            defaultValue: 0.00,
         },
     },
     {

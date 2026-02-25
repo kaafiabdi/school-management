@@ -1,6 +1,48 @@
 import { Request, Response } from 'express';
 import { Fee, Payment, Student, User, Class } from '../models';
 import sequelize from '../config/database';
+import { Op } from 'sequelize';
+
+export const checkOverdueFees = async () => {
+    try {
+        const today = new Date().toISOString().split('T')[0];
+        const overdueFees = await Fee.findAll({
+            where: {
+                due_date: { [Op.lt]: today },
+                status: 'pending'
+            },
+            include: [{ model: Student, include: [{ model: User, as: 'user' }] }]
+        });
+
+        const Notification = (await import('../models/Notification')).default;
+
+        for (const fee of overdueFees) {
+            // Update status to overdue
+            // Apply a flat 5% late fee if not already applied (simplified logic)
+            const currentAmount = Number(fee.amount);
+            const lateFee = currentAmount * 0.05;
+
+            await fee.update({
+                status: 'overdue',
+                late_fee: lateFee
+            });
+
+            // Notify user
+            if ((fee as any).student?.user?.id) {
+                await Notification.create({
+                    message: `OVERDUE NOTICE: Your ${fee.type} fee is overdue. A late fee of ${lateFee.toFixed(2)} has been applied.`,
+                    type: 'alert',
+                    user_id: (fee as any).student.user.id,
+                    link: `/fees?studentId=${fee.student_id}`
+                });
+            }
+        }
+        return overdueFees.length;
+    } catch (error) {
+        console.error('Error checking overdue fees:', error);
+        return 0;
+    }
+};
 
 export const createFee = async (req: Request, res: Response) => {
     const { studentId, amount, type, description, dueDate } = req.body;
@@ -100,6 +142,47 @@ export const getFeesByStudent = async (req: Request, res: Response) => {
     }
 };
 
+export const getAllFees = async (req: Request, res: Response) => {
+    try {
+        const fees = await Fee.findAll({
+            include: [
+                { association: 'payments' },
+                { association: 'student', include: [{ association: 'user', attributes: ['id', 'name', 'email'] }, { association: 'class', attributes: ['id', 'name'] }] }
+            ],
+            order: [['due_date', 'DESC']]
+        });
+        res.status(200).json(fees);
+    } catch (error: any) {
+        res.status(500).json({ message: 'Error fetching fees', error: error.message });
+    }
+};
+
+export const getFeeById = async (req: Request, res: Response) => {
+    const { id } = req.params;
+    try {
+        const fId = parseInt(id as string, 10);
+        if (isNaN(fId)) return res.status(400).json({ message: 'Invalid fee ID' });
+
+        const fee = await Fee.findByPk(fId, {
+            include: [
+                { association: 'payments' },
+                { association: 'student', include: [{ association: 'user', attributes: ['id', 'name', 'email'] }, { association: 'class', attributes: ['id', 'name'] }] }
+            ]
+        });
+
+        if (!fee) return res.status(404).json({ message: 'Fee not found' });
+
+        // Calculate pending balance
+        const payments = (fee as any).payments || [];
+        const paidAmount = payments.reduce((s: number, p: any) => s + Number(p.amount), 0);
+        const pending = Number(fee.amount) + Number(fee.late_fee || 0) - paidAmount;
+
+        res.status(200).json({ fee, paidAmount, pending });
+    } catch (error: any) {
+        res.status(500).json({ message: 'Error fetching fee', error: error.message });
+    }
+};
+
 // NEW: Get fees by class
 export const getFeesByClass = async (req: Request, res: Response) => {
     const { classId } = req.params;
@@ -130,6 +213,9 @@ export const getFeesByClass = async (req: Request, res: Response) => {
 // NEW: Get financial summary
 export const getFeeSummary = async (req: Request, res: Response) => {
     try {
+        // Run overdue check as part of summary trigger (could also be a cron)
+        await checkOverdueFees();
+
         const fees = await Fee.findAll({
             include: [
                 {

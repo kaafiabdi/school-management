@@ -8,6 +8,7 @@ class Notification extends Model {
     public type!: 'info' | 'alert' | 'warning';
     public is_read!: boolean;
     public user_id!: number;
+    public link!: string;
 }
 
 Notification.init(
@@ -35,6 +36,10 @@ Notification.init(
                 model: User,
                 key: 'id',
             },
+        },
+        link: {
+            type: DataTypes.STRING,
+            allowNull: true,
         },
     },
     {

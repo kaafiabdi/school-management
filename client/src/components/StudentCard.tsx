@@ -1,6 +1,7 @@
 import React from 'react';
 import { User, Phone, MapPin } from 'lucide-react';
 import Card from './Card';
+import { getImageUrl } from '../utils/getImageUrl';
 import Button from './Button';
 
 interface StudentCardProps {
@@ -13,7 +14,7 @@ const StudentCard: React.FC<StudentCardProps> = ({ student, onEdit }) => {
         <Card className="flex flex-col items-center hover:shadow-md transition-shadow">
             <div className="w-24 h-24 bg-blue-100 rounded-full flex items-center justify-center text-blue-600 font-bold text-3xl mb-4 overflow-hidden mt-2">
                 {student.profile_picture ? (
-                    <img src={student.profile_picture} alt={student.user?.name} className="w-full h-full object-cover" />
+                    <img src={getImageUrl(student.profile_picture)} alt={student.user?.name} className="w-full h-full object-cover" />
                 ) : (
                     <span>{student.user?.name?.charAt(0).toUpperCase()}</span>
                 )}

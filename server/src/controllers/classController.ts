@@ -28,7 +28,7 @@ export const getAllClasses = async (req: Request, res: Response) => {
         // Add student count for each class
         const classesWithCount = await Promise.all(
             classes.map(async (classItem: any) => {
-                const studentCount = await Class.sequelize!.models.Student.count({
+                const studentCount = await Student.count({
                     where: { class_id: classItem.id }
                 });
                 return {
@@ -269,5 +269,24 @@ export const deleteClass = async (req: Request, res: Response) => {
     } catch (error: any) {
         console.error('Error deleting class:', error);
         res.status(500).json({ message: 'Error deleting class', error: error.message });
+    }
+};
+
+export const updateClass = async (req: Request, res: Response) => {
+    const { id } = req.params;
+    const { name, grade_level } = req.body;
+    try {
+        const classId = parseInt(id as string, 10);
+        if (isNaN(classId)) return res.status(400).json({ message: 'Invalid class ID' });
+
+        const classItem = await Class.findByPk(classId);
+        if (!classItem) return res.status(404).json({ message: 'Class not found' });
+
+        await classItem.update({ name: name ?? classItem.name, grade_level: grade_level ?? classItem.grade_level });
+
+        res.status(200).json({ message: 'Class updated successfully', class: classItem });
+    } catch (error: any) {
+        console.error('Error updating class:', error);
+        res.status(500).json({ message: 'Error updating class', error: error.message });
     }
 };

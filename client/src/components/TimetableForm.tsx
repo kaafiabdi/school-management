@@ -197,6 +197,14 @@ const TimetableForm: React.FC<TimetableFormProps> = ({
                                 <option value="">Select Class</option>
                                 {classes.map(cls => <option key={cls.id} value={cls.id}>{cls.name}</option>)}
                             </select>
+                            {formData.classId && (
+                                <div className="mt-2 flex items-center gap-2">
+                                    <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></div>
+                                    <p className="text-[9px] font-black text-emerald-600 uppercase tracking-widest">
+                                        Ardayda ku jirta: {classes.find(c => c.id.toString() === formData.classId)?.studentCount || 0}
+                                    </p>
+                                </div>
+                            )}
                         </div>
                         <div className="space-y-2">
                             <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest flex items-center gap-2">

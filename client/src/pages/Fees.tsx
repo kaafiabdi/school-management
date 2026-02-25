@@ -7,6 +7,8 @@ import Table from '../components/Table';
 import Button from '../components/Button';
 import Input from '../components/Input';
 import Card from '../components/Card';
+import FeeForm from '../components/FeeForm';
+import FeeDetailsModal from '../components/FeeDetailsModal';
 
 const Fees = () => {
     const { user } = useAuth();
@@ -15,30 +17,33 @@ const Fees = () => {
     const [searchTerm, setSearchTerm] = useState('');
     const [statusFilter, setStatusFilter] = useState('all');
 
-    useEffect(() => {
-        const fetchFees = async () => {
-            try {
-                let response;
-                if (user?.role === 'student') {
-                    // Placeholder: fetch by student ID logic
-                    const studentId = user.id;
-                    response = await api.get(`/finance/student/${studentId}`);
-                } else {
-                    response = await api.get('/finance/fees');
-                }
-                setFees(response.data || []);
-            } catch (error) {
-                console.error('Error fetching fees:', error);
-            } finally {
-                setLoading(false);
-            }
-        };
+    const [isFormOpen, setIsFormOpen] = useState(false);
+    const [selectedFeeId, setSelectedFeeId] = useState<number | null>(null);
 
+    const fetchFees = async () => {
+        try {
+            setLoading(true);
+            let response;
+            if (user?.role === 'student') {
+                const studentId = user.student?.id || user.id;
+                response = await api.get(`/finance/fees/student/${studentId}`);
+            } else {
+                response = await api.get('/finance/fees');
+            }
+            setFees(response.data || []);
+        } catch (error) {
+            console.error('Error fetching fees:', error);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    useEffect(() => {
         fetchFees();
     }, [user]);
 
-    const handlePay = async (feeId: number) => {
-        alert(`Redirecting to payment gateway for Fee ID: ${feeId}`);
+    const handleOpenDetails = (feeId: number) => {
+        setSelectedFeeId(feeId);
     };
 
     const StatusBadge = ({ status }: { status: string }) => {
@@ -57,7 +62,36 @@ const Fees = () => {
         );
     };
 
-    const columns = [
+    const columns = (user?.role === 'student') ? [
+        {
+            header: 'Invoice ID',
+            accessor: (fee: Fee) => <span className="font-mono text-slate-600">#INV-{fee.id}</span>
+        },
+        {
+            header: 'Type',
+            accessor: 'type'
+        },
+        {
+            header: 'Amount',
+            accessor: (fee: Fee) => <span className="font-semibold text-slate-800">${Number(fee.amount).toFixed(2)}</span>
+        },
+        {
+            header: 'Due Date',
+            accessor: (fee: Fee) => <span className="text-slate-600">{new Date(fee.due_date).toLocaleDateString()}</span>
+        },
+        {
+            header: 'Status',
+            accessor: (fee: Fee) => <StatusBadge status={fee.status} />
+        },
+        {
+            header: 'Actions',
+            accessor: (fee: Fee) => (
+                <div className="flex items-center gap-2 justify-end">
+                    <Button size="sm" variant="ghost" onClick={() => handleOpenDetails(fee.id)} className="h-8 text-xs">View</Button>
+                </div>
+            )
+        }
+    ] : [
         {
             header: 'Invoice ID',
             accessor: (fee: Fee) => <span className="font-mono text-slate-600">#INV-{fee.id}</span>
@@ -77,7 +111,7 @@ const Fees = () => {
         },
         {
             header: 'Amount',
-            accessor: (fee: Fee) => <span className="font-semibold text-slate-800">${fee.amount.toFixed(2)}</span>
+            accessor: (fee: Fee) => <span className="font-semibold text-slate-800">${Number(fee.amount).toFixed(2)}</span>
         },
         {
             header: 'Due Date',
@@ -91,23 +125,8 @@ const Fees = () => {
             header: 'Actions',
             accessor: (fee: Fee) => (
                 <div className="flex items-center gap-2 justify-end">
-                    {fee.status !== 'paid' && (
-                        <Button
-                            size="sm"
-                            variant="primary"
-                            onClick={() => handlePay(fee.id)}
-                            className="h-8 text-xs"
-                        >
-                            Pay Now
-                        </Button>
-                    )}
-                    <Button
-                        size="sm"
-                        variant="ghost"
-                        className="text-slate-400 hover:text-slate-600"
-                    >
-                        <Download className="w-4 h-4" />
-                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => handleOpenDetails(fee.id)} className="h-8 text-xs">View</Button>
+                    <Button size="sm" variant="ghost" className="text-slate-400 hover:text-slate-600"><Download className="w-4 h-4" /></Button>
                 </div>
             )
         }
@@ -121,7 +140,7 @@ const Fees = () => {
                     <p className="text-slate-500">Manage invoices and track payments</p>
                 </div>
                 {user?.role === 'admin' && (
-                    <Button leftIcon={<CreditCard className="w-4 h-4" />}>
+                    <Button leftIcon={<CreditCard className="w-4 h-4" />} onClick={() => setIsFormOpen(true)}>
                         Create Invoice
                     </Button>
                 )}
@@ -129,45 +148,92 @@ const Fees = () => {
 
             {/* Financial Stats */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                <Card className="border-none shadow-sm p-6" noPadding>
-                    <div className="flex items-center gap-4">
-                        <div className="p-3 bg-emerald-50 text-emerald-600 rounded-xl">
-                            <Download className="w-8 h-8" />
-                        </div>
-                        <div>
-                            <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">Total Collected</p>
-                            <h3 className="text-2xl font-black text-slate-900">
-                                ${fees.filter(f => f.status === 'paid').reduce((acc, curr) => acc + Number(curr.amount), 0).toFixed(2)}
-                            </h3>
-                        </div>
-                    </div>
-                </Card>
-                <Card className="border-none shadow-sm p-6" noPadding>
-                    <div className="flex items-center gap-4">
-                        <div className="p-3 bg-amber-50 text-amber-600 rounded-xl">
-                            <CreditCard className="w-8 h-8" />
-                        </div>
-                        <div>
-                            <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">Pending</p>
-                            <h3 className="text-2xl font-black text-slate-900">
-                                ${fees.filter(f => f.status === 'pending').reduce((acc, curr) => acc + Number(curr.amount), 0).toFixed(2)}
-                            </h3>
-                        </div>
-                    </div>
-                </Card>
-                <Card className="border-none shadow-sm p-6" noPadding>
-                    <div className="flex items-center gap-4">
-                        <div className="p-3 bg-red-50 text-red-600 rounded-xl">
-                            <Filter className="w-8 h-8" />
-                        </div>
-                        <div>
-                            <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">Overdue</p>
-                            <h3 className="text-2xl font-black text-slate-900">
-                                ${fees.filter(f => f.status === 'overdue').reduce((acc, curr) => acc + Number(curr.amount), 0).toFixed(2)}
-                            </h3>
-                        </div>
-                    </div>
-                </Card>
+                {user?.role === 'student' ? (
+                    (() => {
+                        const total = fees.reduce((acc, f) => acc + Number(f.amount || 0), 0);
+                        const paid = fees.reduce((acc, f) => acc + (f.payments ? f.payments.reduce((s: number, p: any) => s + Number(p.amount || 0), 0) : (f.paid_amount ? Number(f.paid_amount) : 0)), 0);
+                        const pending = Math.max(0, total - paid);
+                        return (
+                            <>
+                                <Card className="border-none shadow-sm p-6" noPadding>
+                                    <div className="flex items-center gap-4">
+                                        <div className="p-3 bg-amber-50 text-amber-600 rounded-xl">
+                                            <CreditCard className="w-8 h-8" />
+                                        </div>
+                                        <div>
+                                            <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">Total Due</p>
+                                            <h3 className="text-2xl font-black text-slate-900">${total.toFixed(2)}</h3>
+                                        </div>
+                                    </div>
+                                </Card>
+                                <Card className="border-none shadow-sm p-6" noPadding>
+                                    <div className="flex items-center gap-4">
+                                        <div className="p-3 bg-emerald-50 text-emerald-600 rounded-xl">
+                                            <Download className="w-8 h-8" />
+                                        </div>
+                                        <div>
+                                            <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">Paid</p>
+                                            <h3 className="text-2xl font-black text-slate-900">${paid.toFixed(2)}</h3>
+                                        </div>
+                                    </div>
+                                </Card>
+                                <Card className="border-none shadow-sm p-6" noPadding>
+                                    <div className="flex items-center gap-4">
+                                        <div className="p-3 bg-red-50 text-red-600 rounded-xl">
+                                            <Filter className="w-8 h-8" />
+                                        </div>
+                                        <div>
+                                            <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">Pending</p>
+                                            <h3 className="text-2xl font-black text-slate-900">${pending.toFixed(2)}</h3>
+                                        </div>
+                                    </div>
+                                </Card>
+                            </>
+                        );
+                    })()
+                ) : (
+                    <>
+                        <Card className="border-none shadow-sm p-6" noPadding>
+                            <div className="flex items-center gap-4">
+                                <div className="p-3 bg-emerald-50 text-emerald-600 rounded-xl">
+                                    <Download className="w-8 h-8" />
+                                </div>
+                                <div>
+                                    <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">Total Collected</p>
+                                    <h3 className="text-2xl font-black text-slate-900">
+                                        ${fees.filter(f => f.status === 'paid').reduce((acc, curr) => acc + Number(curr.amount), 0).toFixed(2)}
+                                    </h3>
+                                </div>
+                            </div>
+                        </Card>
+                        <Card className="border-none shadow-sm p-6" noPadding>
+                            <div className="flex items-center gap-4">
+                                <div className="p-3 bg-amber-50 text-amber-600 rounded-xl">
+                                    <CreditCard className="w-8 h-8" />
+                                </div>
+                                <div>
+                                    <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">Pending</p>
+                                    <h3 className="text-2xl font-black text-slate-900">
+                                        ${fees.filter(f => f.status === 'pending').reduce((acc, curr) => acc + Number(curr.amount), 0).toFixed(2)}
+                                    </h3>
+                                </div>
+                            </div>
+                        </Card>
+                        <Card className="border-none shadow-sm p-6" noPadding>
+                            <div className="flex items-center gap-4">
+                                <div className="p-3 bg-red-50 text-red-600 rounded-xl">
+                                    <Filter className="w-8 h-8" />
+                                </div>
+                                <div>
+                                    <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">Overdue</p>
+                                    <h3 className="text-2xl font-black text-slate-900">
+                                        ${fees.filter(f => f.status === 'overdue').reduce((acc, curr) => acc + Number(curr.amount), 0).toFixed(2)}
+                                    </h3>
+                                </div>
+                            </div>
+                        </Card>
+                    </>
+                )}
             </div>
 
             <Card className="p-4">
@@ -207,6 +273,8 @@ const Fees = () => {
                 isLoading={loading}
                 emptyMessage="No fee records found."
             />
+            <FeeForm isOpen={isFormOpen} onClose={() => setIsFormOpen(false)} onSuccess={fetchFees} />
+            <FeeDetailsModal isOpen={!!selectedFeeId} feeId={selectedFeeId} onClose={() => setSelectedFeeId(null)} onPaymentRecorded={fetchFees} />
         </div>
     );
 };

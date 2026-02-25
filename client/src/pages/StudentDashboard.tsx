@@ -11,66 +11,82 @@ import {
     Bell,
     TrendingUp
 } from 'lucide-react';
-import AttendanceCalendar from '../components/AttendanceCalendar';
+import { LogOut } from 'lucide-react';
+import Button from '../components/Button';
+import { getImageUrl } from '../utils/getImageUrl';
+// Body redesigned: keep header/navigation unchanged
 
 const StudentDashboard = () => {
-    const { user }: any = useAuth();
+    const { user, logout }: any = useAuth();
     const [attendanceStats, setAttendanceStats] = useState<any>(null);
     const [upcomingLectures, setUpcomingLectures] = useState<any[]>([]);
+    const [latestExamAvg, setLatestExamAvg] = useState<number | null>(null);
+    const [pendingFees, setPendingFees] = useState<number | null>(null);
+    const [totalSubjects, setTotalSubjects] = useState<number>(0);
+    const [recentResults, setRecentResults] = useState<any[]>([]);
+    const [notifications, setNotifications] = useState<any[]>([]);
     const [loadingLocal, setLoadingLocal] = useState(true);
 
     useEffect(() => {
         const fetchStudentData = async () => {
             try {
-                // Fetch student specific data
-                const statsRes = await api.get('/attendance/stats', {
-                    params: { studentId: user?.id }
-                });
-                setAttendanceStats(statsRes.data);
+                const res = await api.get('/dashboard/student/me');
+                const data = res.data;
 
-                // Fetch real classes/schedule
-                // Since we don't have a dedicated "today's schedule" endpoint for student, 
-                // we will fetch the student's class and subjects
-                if (user?.student?.class_id || user?.class_id) {
-                    const classId = user?.student?.class_id || user?.class_id;
-                    const classRes = await api.get(`/classes/${classId}`);
+                // attendanceStats comes as array of { status, count }
+                const attendanceArray = data.attendanceStats || [];
+                const total = attendanceArray.reduce((s: number, it: any) => s + Number(it.count || 0), 0);
+                const present = attendanceArray.find((s: any) => s.status === 'present')?.count || 0;
+                const percentage = total > 0 ? (Number(present) / total) * 100 : 0;
+                setAttendanceStats({ percentage, raw: attendanceArray });
 
-                    // Transform subjects into a "schedule" (mocking time but using real subjects)
-                    // Constraint: We can't change backend, so we infer schedule from subjects.
-                    const subjects = classRes.data.Subjects || [];
-                    const schedule = subjects.map((sub: any, index: number) => ({
-                        subject: sub.name,
-                        time: `${8 + index}:00 AM`, // Placeholder time as we don't hold timetable data structure yet
-                        room: `Class ${classRes.data.name}`,
-                        teacher: 'Not Assigned' // Teacher assignment is in ClassSubject but fetch might need deep include
-                    }));
-                    setUpcomingLectures(schedule);
-                }
-
-                // Fetch Exam Results for Grade Calculation
-                const resultsRes = await api.get(`/exam/results/student/${user?.id}`);
-                const results = resultsRes.data || [];
+                // recent results
+                const results = data.recentResults || [];
                 if (results.length > 0) {
-                    // Simple average of marks percentage
                     const totalPercentage = results.reduce((acc: number, curr: any) => {
-                        const max = curr.Exam?.total_marks || 100;
-                        return acc + (curr.marks_obtained / max) * 100;
+                        const max = curr.exam?.total_marks || curr.Exam?.total_marks || 100;
+                        const marks = (curr.marks_obtained ?? curr.marks) || 0;
+                        return acc + (Number(marks) / Number(max)) * 100;
                     }, 0);
                     const avg = totalPercentage / results.length;
-
-                    // Convert to Letter Grade
                     let grade = 'F';
                     if (avg >= 90) grade = 'A+';
                     else if (avg >= 80) grade = 'A';
                     else if (avg >= 70) grade = 'B';
                     else if (avg >= 60) grade = 'C';
                     else if (avg >= 50) grade = 'D';
-
                     setAttendanceStats((prev: any) => ({ ...prev, grade }));
+                    setLatestExamAvg(Number(avg.toFixed(1)));
+                    setRecentResults(results.slice(0, 5));
+                } else {
+                    setLatestExamAvg(null);
+                    setRecentResults([]);
                 }
 
+                // Fetch class details for subjects/timetable if available
+                const classId = data.student?.class?.id || user?.student?.class_id || user?.class_id;
+                if (classId) {
+                    const classRes = await api.get(`/classes/${classId}`);
+                    const subjects = (classRes.data.subjects || classRes.data.Subjects) || [];
+                    const schedule = subjects.map((sub: any, index: number) => ({
+                        subject: sub.name,
+                        time: `${8 + index}:00 AM`,
+                        room: `Class ${classRes.data.name}`,
+                        teacher: (sub.teacher?.user?.name) || (sub.Teacher?.user?.name) || 'Not Assigned'
+                    }));
+                    setUpcomingLectures(schedule);
+                    setTotalSubjects(subjects.length || 0);
+                    // Keep a simple today's timetable: first 4 items
+                    setUpcomingLectures(schedule);
+                    setNotifications(data.notifications || data.recentNotifications || []);
+                }
+
+                // Fees information (best-effort, backend may differ)
+                const pending = data.pendingFees || data.pending_fee_balance || data.fee_balance || data.due_amount || data.student?.pending_fees || 0;
+                setPendingFees(Number(pending) || 0);
+
             } catch (error) {
-                console.error("Failed to fetch student data", error);
+                console.error('Failed to fetch student data', error);
             } finally {
                 setLoadingLocal(false);
             }
@@ -90,116 +106,142 @@ const StudentDashboard = () => {
     return (
         <div className="space-y-8 pb-10">
             {/* Header Section */}
-            <div className="relative overflow-hidden bg-primary rounded-[2.5rem] p-10 text-white shadow-2xl shadow-blue-900/20">
+            <div className="relative overflow-hidden bg-emerald-600 rounded-[2.5rem] p-10 text-white shadow-2xl shadow-emerald-900/20">
                 <div className="absolute top-0 right-0 w-64 h-64 bg-white/5 rounded-full -mr-20 -mt-20 blur-3xl"></div>
                 <div className="absolute bottom-0 left-0 w-48 h-48 bg-blue-400/10 rounded-full -ml-10 -mb-10 blur-2xl"></div>
 
                 <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-8">
-                    <div className="flex items-center gap-6">
-                        <div className="w-20 h-20 bg-white/20 backdrop-blur-md rounded-3xl flex items-center justify-center border border-white/20 shadow-inner">
-                            <GraduationCap className="w-10 h-10 text-white" />
-                        </div>
+                                <div className="flex items-center gap-6">
+                                    <div className="w-20 h-20 bg-white/10 backdrop-blur-md rounded-3xl flex items-center justify-center border border-white/10 shadow-inner overflow-hidden">
+                                        { (user?.image || user?.profile_picture || user?.student?.profile_picture) ? (
+                                            <img
+                                                src={getImageUrl(user?.image || user?.profile_picture || user?.student?.profile_picture)}
+                                                alt="Profile"
+                                                className="w-full h-full object-cover"
+                                            />
+                                        ) : (
+                                            <GraduationCap className="w-10 h-10 text-white" />
+                                        ) }
+                                    </div>
                         <div>
-                            <p className="text-blue-100 font-black uppercase text-xs tracking-[0.2em] mb-2">Student Portal</p>
-                            <h1 className="text-4xl font-black tracking-tight">Welcome, <span className="opacity-80">{user?.name}</span></h1>
-                            <p className="text-blue-100/60 mt-2 font-medium">Keep track of your academic progress and attendance.</p>
+                            <p className="text-emerald-100 font-black uppercase text-xs tracking-[0.2em] mb-2">Student Portal</p>
+                            <h1 className="text-4xl font-black tracking-tight">Welcome, <span className="opacity-90">{user?.name}</span></h1>
+                            <p className="text-emerald-100/70 mt-2 font-medium">Your personal academic dashboard</p>
                         </div>
+                    </div>
+                    <div className="flex items-center gap-4">
+                        <Button variant="outline" size="sm" onClick={() => logout()}>
+                            <LogOut className="w-4 h-4 mr-2" />
+                            Logout
+                        </Button>
                     </div>
                 </div>
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-                {/* Statistics Cards */}
-                <div className="lg:col-span-2 space-y-8">
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                        <Card className="p-6 border-none shadow-blue-900/5 group" noPadding>
-                            <div className="flex items-center gap-4">
-                                <div className="p-3 rounded-2xl bg-blue-50 text-primary group-hover:scale-110 transition-transform">
-                                    <UserCheck className="w-6 h-6" />
-                                </div>
-                                <div>
-                                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Attendance</p>
-                                    <p className="text-2xl font-black text-slate-900">{attendanceStats?.percentage?.toFixed(1) || '0.0'}%</p>
-                                </div>
+            <div className="space-y-6">
+                {/* Top summary cards */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+                    <Card noPadding className="p-4 rounded-xl shadow-sm">
+                        <div className="flex items-center gap-3">
+                            <div className="p-3 rounded-lg bg-white/5">
+                                <UserCheck className="w-5 h-5 text-slate-800" />
                             </div>
-                        </Card>
-                        <Card className="p-6 border-none shadow-blue-900/5 group" noPadding>
-                            <div className="flex items-center gap-4">
-                                <div className="p-3 rounded-2xl bg-emerald-50 text-emerald-600 group-hover:scale-110 transition-transform">
-                                    <BookOpen className="w-6 h-6" />
-                                </div>
-                                <div>
-                                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Courses</p>
-                                    <p className="text-2xl font-black text-slate-900">{upcomingLectures.length}</p>
-                                </div>
+                            <div>
+                                <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest">Attendance</p>
+                                <p className="text-lg font-bold text-slate-900">{attendanceStats?.percentage ? `${attendanceStats.percentage.toFixed(1)}%` : '—'}</p>
                             </div>
-                        </Card>
-                        <Card className="p-6 border-none shadow-blue-900/5 group" noPadding>
-                            <div className="flex items-center gap-4">
-                                <div className="p-3 rounded-2xl bg-amber-50 text-amber-600 group-hover:scale-110 transition-transform">
-                                    <TrendingUp className="w-6 h-6" />
-                                </div>
-                                <div>
-                                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Grade</p>
-                                    <p className="text-2xl font-black text-slate-900">{attendanceStats?.grade || '-'}</p>
-                                </div>
-                            </div>
-                        </Card>
-                    </div>
+                        </div>
+                    </Card>
 
-                    {/* Attendance Heatmap */}
-                    <Card title="Attendance Overview" description="Your monthly presence across all subjects" className="border-none shadow-blue-900/5">
-                        <div className="p-2">
-                            <AttendanceCalendar classId={user?.student?.class_id?.toString() || user?.class_id?.toString() || ''} />
+                    <Card noPadding className="p-4 rounded-xl shadow-sm">
+                        <div className="flex items-center gap-3">
+                            <div className="p-3 rounded-lg bg-white/5">
+                                <TrendingUp className="w-5 h-5 text-slate-800" />
+                            </div>
+                            <div>
+                                <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest">Latest Exam Avg</p>
+                                <p className="text-lg font-bold text-slate-900">{latestExamAvg !== null ? `${latestExamAvg}%` : '—'}</p>
+                            </div>
+                        </div>
+                    </Card>
+
+                    <Card noPadding className="p-4 rounded-xl shadow-sm">
+                        <div className="flex items-center gap-3">
+                            <div className="p-3 rounded-lg bg-white/5">
+                                <FileText className="w-5 h-5 text-slate-800" />
+                            </div>
+                            <div>
+                                <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest">Pending Fees</p>
+                                <p className={`text-lg font-bold ${pendingFees && pendingFees > 0 ? 'text-amber-600' : 'text-slate-900'}`}>₹{pendingFees !== null ? pendingFees.toFixed(2) : '—'}</p>
+                            </div>
+                        </div>
+                    </Card>
+
+                    <Card noPadding className="p-4 rounded-xl shadow-sm">
+                        <div className="flex items-center gap-3">
+                            <div className="p-3 rounded-lg bg-white/5">
+                                <BookOpen className="w-5 h-5 text-slate-800" />
+                            </div>
+                            <div>
+                                <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest">Subjects</p>
+                                <p className="text-lg font-bold text-slate-900">{totalSubjects}</p>
+                            </div>
                         </div>
                     </Card>
                 </div>
 
-                {/* Sidebar Info */}
-                <div className="space-y-8">
-                    <Card title="Subjects List" className="border-none shadow-blue-900/5">
-                        <div className="space-y-6">
-                            {upcomingLectures.length > 0 ? upcomingLectures.map((lecture, i) => (
-                                <div key={i} className="flex gap-4 group cursor-pointer">
-                                    <div className="flex flex-col items-center">
-                                        <div className="w-2 h-2 rounded-full bg-blue-200 group-hover:bg-primary transition-colors"></div>
-                                        <div className="w-0.5 h-full bg-slate-50 my-1"></div>
+                {/* Lower section: recent results, today's timetable, notifications */}
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                    <Card title="Recent Exam Results" className="rounded-xl shadow-sm">
+                        <div className="space-y-3">
+                            {recentResults.length > 0 ? recentResults.map((r, i) => (
+                                <div key={i} className="flex justify-between items-start">
+                                    <div>
+                                        <p className="font-semibold text-slate-800 line-clamp-1">{r.exam?.title || r.Exam?.title || r.title || 'Exam'}</p>
+                                        <p className="text-xs text-slate-400">{r.subject?.name || r.Subject?.name || r.subject || ''}</p>
                                     </div>
-                                    <div className="pb-4">
-                                        <h4 className="font-bold text-slate-800 line-clamp-1">{lecture.subject}</h4>
-                                        <p className="text-xs text-slate-400 font-medium">{lecture.room}</p>
+                                    <div className="text-right">
+                                        <p className="font-bold text-slate-900">{(r.marks_obtained ?? r.marks) || '-'} / {(r.exam?.total_marks || r.Exam?.total_marks) || '-'}</p>
+                                        <p className="text-xs text-slate-400">{Math.round(((r.marks_obtained ?? r.marks) || 0) / ((r.exam?.total_marks || r.Exam?.total_marks) || 100) * 100)}%</p>
                                     </div>
                                 </div>
                             )) : (
-                                <p className="text-slate-400 text-sm">No subjects assigned.</p>
+                                <p className="text-slate-400">No recent results.</p>
                             )}
                         </div>
                     </Card>
 
-                    <Card title="Quick Reports" className="border-none shadow-blue-900/5 bg-slate-900 text-white">
-                        <p className="text-xs font-bold text-blue-300 uppercase tracking-widest mb-6">Generated Files</p>
+                    <Card title="Today's Timetable" className="rounded-xl shadow-sm">
                         <div className="space-y-3">
-                            <button className="w-full flex items-center justify-between p-4 bg-white/5 hover:bg-white/10 rounded-2xl border border-white/5 transition-all text-left group">
-                                <div className="flex items-center gap-3">
-                                    <div className="p-2 rounded-xl bg-blue-500/20 text-blue-400">
-                                        <FileText className="w-4 h-4" />
-                                    </div>
+                            {upcomingLectures && upcomingLectures.length > 0 ? upcomingLectures.slice(0,4).map((t, i) => (
+                                <div key={i} className="flex items-center justify-between">
                                     <div>
-                                        <p className="text-sm font-bold">Monthly Statement</p>
-                                        <p className="text-[10px] uppercase font-black text-white/40">October 2023</p>
+                                        <p className="font-semibold text-slate-800">{t.subject}</p>
+                                        <p className="text-xs text-slate-400">{t.teacher}</p>
                                     </div>
+                                    <div className="text-sm font-medium text-slate-600">{t.time}</div>
                                 </div>
-                                <Clock className="w-4 h-4 text-white/20 group-hover:text-blue-400 transition-colors" />
-                            </button>
+                            )) : (
+                                <p className="text-slate-400">No classes today.</p>
+                            )}
                         </div>
                     </Card>
 
-                    <div className="bg-gradient-to-br from-primary to-blue-800 p-8 rounded-[2rem] text-white shadow-xl relative overflow-hidden group hover:scale-[1.02] transition-transform cursor-pointer">
-                        <div className="absolute -top-10 -right-10 w-32 h-32 bg-white/10 rounded-full blur-2xl group-hover:scale-150 transition-transform duration-700"></div>
-                        <Bell className="w-8 h-8 text-blue-200 mb-6" />
-                        <h3 className="text-xl font-black tracking-tight leading-tight">No upcoming exams flagged for this week.</h3>
-                        <p className="mt-4 text-sm text-blue-100/60 font-medium">Keep up the good work!</p>
-                    </div>
+                    <Card title="Notifications" className="rounded-xl shadow-sm">
+                        <div className="space-y-3">
+                            {notifications && notifications.length > 0 ? notifications.slice(0,5).map((n: any, i: number) => (
+                                <div key={i} className="flex items-start gap-3">
+                                    <div className="w-2 h-2 rounded-full mt-2 bg-primary" />
+                                    <div>
+                                        <p className="text-sm font-medium text-slate-800">{n.title || n.message || 'Notification'}</p>
+                                        {n.date && <p className="text-xs text-slate-400">{new Date(n.date).toLocaleDateString()}</p>}
+                                    </div>
+                                </div>
+                            )) : (
+                                <p className="text-slate-400">No notifications.</p>
+                            )}
+                        </div>
+                    </Card>
                 </div>
             </div>
         </div>

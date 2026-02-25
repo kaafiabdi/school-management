@@ -17,13 +17,16 @@ import { Link } from 'react-router-dom';
 const Dashboard = () => {
     const [data, setData] = useState<any>(null);
     const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
 
     const fetchStats = async () => {
         try {
+            setError(null);
             const response = await api.get('/dashboard/stats');
             setData(response.data);
-        } catch (error) {
+        } catch (error: any) {
             console.error("Error fetching live dashboard stats:", error);
+            setError(error.response?.data?.message || "Xogta lama soo dhaamin karo (Unable to fetch data).");
         } finally {
             setLoading(false);
         }
@@ -40,7 +43,25 @@ const Dashboard = () => {
         return (
             <div className="h-full flex flex-col items-center justify-center min-h-[400px]">
                 <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mb-4"></div>
-                <p className="text-slate-400 font-bold uppercase tracking-widest text-[10px]">Connecting to Database...</p>
+                <p className="text-slate-400 font-bold uppercase tracking-widest text-[10px]">Lagu xirayaa Database-ka (Connecting...)</p>
+            </div>
+        );
+    }
+
+    if (error && !data) {
+        return (
+            <div className="h-full flex flex-col items-center justify-center min-h-[400px] text-center p-6">
+                <div className="bg-red-50 p-4 rounded-full mb-4">
+                    <Activity className="w-8 h-8 text-red-500" />
+                </div>
+                <h3 className="text-xl font-bold text-slate-800 mb-2">Cilad baa dhacday</h3>
+                <p className="text-slate-500 mb-6 max-w-md">{error}</p>
+                <button
+                    onClick={fetchStats}
+                    className="px-6 py-2 bg-primary text-white rounded-full font-bold hover:bg-primary/90 transition-all shadow-lg shadow-blue-500/20"
+                >
+                    Ku celi (Retry)
+                </button>
             </div>
         );
     }
@@ -84,32 +105,32 @@ const Dashboard = () => {
             {/* Main KPI Grid - Extremely Simple */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
                 <StatCard
-                    title="Students"
+                    title="Ardayda (Students)"
                     value={data?.stats?.students || 0}
                     icon={Users}
                     color="bg-blue-600"
-                    subtitle="Total registered pupils"
+                    subtitle="Warta guud ee ardayda"
                 />
                 <StatCard
-                    title="Faculty"
+                    title="Macallimiinta (Faculty)"
                     value={data?.stats?.teachers || 0}
                     icon={GraduationCap}
                     color="bg-indigo-600"
-                    subtitle="Total active educators"
+                    subtitle="Warta guud ee macallimiinta"
                 />
                 <StatCard
-                    title="Classrooms"
+                    title="Fasallada (Classes)"
                     value={data?.stats?.classes || 0}
                     icon={BookOpen}
                     color="bg-amber-500"
-                    subtitle="Active academic units"
+                    subtitle="Fasallada firfircoon"
                 />
                 <StatCard
-                    title="Total Revenue"
-                    value={`$${(data?.stats?.revenue || 0).toLocaleString()}`}
+                    title="Dakhliga (Revenue)"
+                    value={`$${(data?.financial?.totalRevenue || 0).toLocaleString()}`}
                     icon={DollarSign}
                     color="bg-emerald-600"
-                    subtitle="Confirmed school income"
+                    subtitle="Dakhliga dugsiga"
                 />
             </div>
 
@@ -198,7 +219,7 @@ const Dashboard = () => {
                         <div className="space-y-6">
                             <div>
                                 <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Uncollected Fees</h4>
-                                <p className="text-3xl font-black text-white">${(data?.stats?.pending || 0).toLocaleString()}</p>
+                                <p className="text-3xl font-black text-white">${(data?.financial?.pendingRevenue || 0).toLocaleString()}</p>
                             </div>
                             <Link to="/fees" className="block w-full py-4 bg-white/5 hover:bg-white text-white hover:text-slate-900 rounded-2xl text-[10px] font-black uppercase tracking-[0.2em] text-center border border-white/10 transition-all">
                                 Manage Payments

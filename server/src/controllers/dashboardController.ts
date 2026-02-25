@@ -13,6 +13,8 @@ export const getDashboardStats = async (req: Request, res: Response) => {
             Subject.count()
         ]);
 
+        console.log('Dashboard Stats Counts:', { studentCount, teacherCount, classCount, subjectCount });
+
         // Financial overview with complete payment tracking
         const fees = await Fee.findAll({
             include: [
@@ -42,99 +44,109 @@ export const getDashboardStats = async (req: Request, res: Response) => {
         });
 
         // Attendance overview - last 30 days
-        const thirtyDaysAgo = new Date();
-        thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+        let attendanceOverview = { present: 0, absent: 0, late: 0, excused: 0 };
+        let totalAttendanceRecords = 0;
+        let attendanceRate = '0';
 
-        const attendanceStats = await Attendance.findAll({
-            where: {
-                date: {
-                    [Op.gte]: thirtyDaysAgo
+        try {
+            const thirtyDaysAgo = new Date();
+            thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+
+            const attendanceStats = await Attendance.findAll({
+                where: {
+                    date: {
+                        [Op.gte]: thirtyDaysAgo
+                    }
+                },
+                attributes: [
+                    'status',
+                    [sequelize.fn('COUNT', sequelize.col('status')), 'count']
+                ],
+                group: ['status'],
+                raw: true
+            });
+
+            attendanceStats.forEach((stat: any) => {
+                if (stat.status in attendanceOverview) {
+                    attendanceOverview[stat.status as keyof typeof attendanceOverview] = parseInt(stat.count);
                 }
-            },
-            attributes: [
-                'status',
-                [sequelize.fn('COUNT', sequelize.col('status')), 'count']
-            ],
-            group: ['status'],
-            raw: true
-        });
+            });
 
-        const attendanceOverview = {
-            present: 0,
-            absent: 0,
-            late: 0,
-            excused: 0
-        };
-
-        attendanceStats.forEach((stat: any) => {
-            attendanceOverview[stat.status as keyof typeof attendanceOverview] = parseInt(stat.count);
-        });
-
-        const totalAttendanceRecords = Object.values(attendanceOverview).reduce((sum, count) => sum + count, 0);
-        const attendanceRate = totalAttendanceRecords > 0
-            ? ((attendanceOverview.present / totalAttendanceRecords) * 100).toFixed(2)
-            : '0';
+            totalAttendanceRecords = Object.values(attendanceOverview).reduce((sum, count) => sum + count, 0);
+            attendanceRate = totalAttendanceRecords > 0
+                ? ((attendanceOverview.present / totalAttendanceRecords) * 100).toFixed(2)
+                : '0';
+        } catch (err) {
+            console.error('Error fetching attendance stats:', err);
+        }
 
         // Exam overview - recent exams
-        const recentExams = await Exam.findAll({
-            limit: 5,
-            order: [['date', 'DESC']],
-            include: [
-                {
-                    association: 'subject',
-                    attributes: ['id', 'name']
-                },
-                {
-                    association: 'class',
-                    attributes: ['id', 'name']
-                },
-                {
-                    association: 'results'
-                }
-            ]
-        });
+        let examSummary: any[] = [];
+        try {
+            const recentExams = await Exam.findAll({
+                limit: 5,
+                order: [['date', 'DESC']],
+                include: [
+                    { association: 'subject', attributes: ['name'] },
+                    { association: 'class', attributes: ['name'] },
+                    { association: 'results' }
+                ]
+            });
 
-        const examSummary = recentExams.map((exam: any) => {
-            const results = exam.results || [];
-            const averageMarks = results.length > 0
-                ? results.reduce((sum: number, r: any) => sum + Number(r.marks_obtained), 0) / results.length
-                : 0;
-            const averagePercentage = (averageMarks / exam.total_marks) * 100;
+            examSummary = recentExams.map((exam: any) => {
+                const results = exam.results || [];
+                const averageMarks = results.length > 0
+                    ? results.reduce((sum: number, r: any) => sum + Number(r.marks_obtained), 0) / results.length
+                    : 0;
+                const averagePercentage = exam.total_marks > 0 ? (averageMarks / exam.total_marks) * 100 : 0;
 
-            return {
-                id: exam.id,
-                name: exam.name,
-                subject: exam.subject?.name,
-                class: exam.class?.name,
-                date: exam.date,
-                studentsAppeared: results.length,
-                averagePercentage: averagePercentage.toFixed(2)
-            };
-        });
+                return {
+                    id: exam.id,
+                    name: exam.name,
+                    subject: exam.subject?.name,
+                    class: exam.class?.name,
+                    date: exam.date,
+                    studentsAppeared: results.length,
+                    averagePercentage: averagePercentage.toFixed(2)
+                };
+            });
+        } catch (err) {
+            console.error('Error fetching exam stats:', err);
+        }
 
         // Recent activity
-        const recentActivity = await Notification.findAll({
-            limit: 10,
-            order: [['createdAt', 'DESC']],
-            include: [{ model: User, attributes: ['name'] }]
-        });
+        let recentActivity: any[] = [];
+        try {
+            recentActivity = await Notification.findAll({
+                limit: 10,
+                order: [['createdAt', 'DESC']],
+                include: [{ model: User, attributes: ['name'] }]
+            });
+        } catch (err) {
+            console.error('Error fetching recent activity:', err);
+        }
 
         // Class-wise student distribution
-        const classDistribution = await Class.findAll({
-            attributes: [
-                'id',
-                'name',
-                [sequelize.fn('COUNT', sequelize.col('students.id')), 'studentCount']
-            ],
-            include: [
-                {
-                    association: 'students',
-                    attributes: []
-                }
-            ],
-            group: ['Class.id'],
-            raw: true
-        });
+        let classDistribution: any[] = [];
+        try {
+            classDistribution = await Class.findAll({
+                attributes: [
+                    'id',
+                    'name',
+                    [sequelize.fn('COUNT', sequelize.col('students.id')), 'studentCount']
+                ],
+                include: [
+                    {
+                        association: 'students',
+                        attributes: []
+                    }
+                ],
+                group: ['Class.id', 'Class.name'],
+                raw: true
+            });
+        } catch (err) {
+            console.error('Error fetching class distribution:', err);
+        }
 
         res.status(200).json({
             stats: {
@@ -245,6 +257,85 @@ export const getStudentDashboard = async (req: Request, res: Response) => {
         });
     } catch (error: any) {
         console.error('Error fetching student dashboard:', error);
+        res.status(500).json({ message: 'Error fetching student dashboard', error: error.message });
+    }
+};
+
+// Secure: fetch dashboard for authenticated student (uses token -> req.user)
+export const getMyStudentDashboard = async (req: any, res: Response) => {
+    try {
+        const userId = req.user?.id;
+        if (!userId) return res.status(401).json({ message: 'Authentication required' });
+
+        const studentRecord = await Student.findOne({ where: { user_id: userId } });
+        if (!studentRecord) return res.status(404).json({ message: 'Student record not found for user' });
+
+        const studentId = Number(studentRecord.id);
+
+        const student = await Student.findByPk(studentId, {
+            include: [
+                {
+                    association: 'user',
+                    attributes: ['id', 'name', 'email']
+                },
+                {
+                    association: 'class',
+                    attributes: ['id', 'name', 'grade_level']
+                }
+            ]
+        });
+
+        if (!student) {
+            return res.status(404).json({ message: 'Student not found' });
+        }
+
+        // Attendance stats
+        const attendanceStats = await Attendance.findAll({
+            where: { student_id: studentId },
+            attributes: [
+                'status',
+                [sequelize.fn('COUNT', sequelize.col('status')), 'count']
+            ],
+            group: ['status'],
+            raw: true
+        });
+
+        // Fee status
+        const fees = await Fee.findAll({
+            where: { student_id: studentId },
+            include: [{ association: 'payments' }]
+        });
+
+        const feeStatus = { total: 0, paid: 0, pending: 0 };
+        fees.forEach((fee: any) => {
+            const feeAmount = Number(fee.amount);
+            const paidAmount = fee.payments?.reduce((sum: number, payment: any) => sum + Number(payment.amount), 0) || 0;
+            feeStatus.total += feeAmount;
+            feeStatus.paid += paidAmount;
+            feeStatus.pending += feeAmount - paidAmount;
+        });
+
+        // Recent results
+        const recentResults = await Result.findAll({
+            where: { student_id: studentId },
+            include: [
+                {
+                    association: 'exam',
+                    include: [
+                        {
+                            association: 'subject',
+                            attributes: ['id', 'name']
+                        }
+                    ]
+                }
+            ],
+            order: [['createdAt', 'DESC']],
+            limit: 5
+        });
+
+        res.status(200).json({ student, attendanceStats, feeStatus, recentResults });
+    } catch (error: any) {
+        console.error('Error fetching my student dashboard:', error);
         res.status(500).json({ message: 'Error fetching student dashboard', error: error.message });
     }
 };

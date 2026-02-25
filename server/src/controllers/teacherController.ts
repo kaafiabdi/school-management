@@ -6,13 +6,17 @@ import Class from '../models/Class';
 import Subject from '../models/Subject';
 import { Op } from 'sequelize';
 import sequelize from '../config/database';
-
+import fs from 'fs';
+import path from 'path';
 import bcrypt from 'bcryptjs';
+
+const getBaseUrl = () => process.env.BASE_URL || `http://localhost:${process.env.PORT || 5000}`;
 
 export const createTeacher = async (req: Request, res: Response) => {
     const t = await sequelize.transaction();
     try {
-        const { name, email, password, qualification, phone, address, profile_picture, major_subject } = req.body;
+        const { name, email, password, qualification, phone, address, major_subject } = req.body;
+        const profile_picture = (req as any).file ? `${getBaseUrl()}/uploads/${(req as any).file.filename}` : null;
 
         // Validation
         if (!name || !email || !password || !phone || !address) {
@@ -66,7 +70,7 @@ export const createTeacher = async (req: Request, res: Response) => {
 
 export const getTeachers = async (req: Request, res: Response) => {
     try {
-        const { search, page = 1, limit = 10 } = req.query;
+        const { search, page = 1, limit = 100 } = req.query;
         const offset = (Number(page) - 1) * Number(limit);
 
         const userWhereClause: any = {};
@@ -77,7 +81,7 @@ export const getTeachers = async (req: Request, res: Response) => {
         const { count, rows } = await Teacher.findAndCountAll({
             include: [
                 {
-                    model: User,
+                    association: 'user',
                     where: userWhereClause,
                     attributes: ['id', 'name', 'email']
                 }
@@ -93,6 +97,7 @@ export const getTeachers = async (req: Request, res: Response) => {
             teachers: rows
         });
     } catch (error: any) {
+        console.error('ERROR fetching teachers:', error);
         res.status(500).json({ message: 'Error fetching teachers', error: error.message });
     }
 };
@@ -103,12 +108,12 @@ export const getTeacherById = async (req: Request, res: Response) => {
         const teacherId = Number(id);
         const teacher = await Teacher.findByPk(teacherId, {
             include: [
-                { model: User, attributes: ['id', 'name', 'email', 'role'] },
+                { association: 'user', attributes: ['id', 'name', 'email', 'role'] },
                 {
-                    model: ClassSubject,
+                    association: 'assignments',
                     include: [
-                        { model: Class },
-                        { model: Subject }
+                        { association: 'class' },
+                        { association: 'subject' }
                     ]
                 }
             ]
@@ -129,7 +134,7 @@ export const updateTeacher = async (req: Request, res: Response) => {
     try {
         const { id } = req.params;
         const teacherId = Number(id);
-        const { name, email, qualification, phone, address, profile_picture, major_subject } = req.body;
+        const { name, email, qualification, phone, address, major_subject } = req.body;
 
         const teacher = await Teacher.findByPk(teacherId);
         if (!teacher) {
@@ -147,13 +152,30 @@ export const updateTeacher = async (req: Request, res: Response) => {
         }
 
         // Update Teacher details
-        await teacher.update({
+        const updateData: any = {
             qualification,
             phone,
             address,
-            profile_picture,
             major_subject
-        }, { transaction: t });
+        };
+
+        if ((req as any).file) {
+            // Delete old picture if it exists (handle stored full URL or relative path)
+            if (teacher.profile_picture) {
+                let storedPath = teacher.profile_picture as string;
+                try {
+                    if (storedPath.startsWith('http')) {
+                        const u = new URL(storedPath);
+                        storedPath = u.pathname;
+                    }
+                } catch (e) {}
+                const oldPath = path.join(__dirname, '../../', storedPath);
+                if (fs.existsSync(oldPath)) fs.unlinkSync(oldPath);
+            }
+            updateData.profile_picture = `${getBaseUrl()}/uploads/${(req as any).file.filename}`;
+        }
+
+        await teacher.update(updateData, { transaction: t });
 
         await t.commit();
         res.status(200).json({ message: 'Teacher updated successfully', teacher });
@@ -175,6 +197,19 @@ export const deleteTeacher = async (req: Request, res: Response) => {
         }
 
         const userId = teacher.user_id;
+
+        // Delete picture file if it exists
+        if (teacher.profile_picture) {
+            let storedPath = teacher.profile_picture as string;
+            try {
+                if (storedPath.startsWith('http')) {
+                    const u = new URL(storedPath);
+                    storedPath = u.pathname;
+                }
+            } catch (e) {}
+            const picPath = path.join(__dirname, '../../', storedPath);
+            if (fs.existsSync(picPath)) fs.unlinkSync(picPath);
+        }
 
         // Delete Teacher profile first
         await teacher.destroy({ transaction: t });

@@ -30,6 +30,22 @@ export const createExam = async (req: Request, res: Response) => {
     }
 };
 
+export const getAllExams = async (req: Request, res: Response) => {
+    try {
+        const exams = await Exam.findAll({
+            include: [
+                { association: 'subject', attributes: ['id', 'name', 'code'] },
+                { association: 'class', attributes: ['id', 'name', 'grade_level'] },
+                { association: 'results' }
+            ],
+            order: [['date', 'DESC']]
+        });
+        res.status(200).json(exams);
+    } catch (error: any) {
+        res.status(500).json({ message: 'Error fetching exams', error: error.message });
+    }
+};
+
 export const getExamsByClass = async (req: Request, res: Response) => {
     const { classId } = req.params;
     try {
@@ -268,5 +284,78 @@ export const getClassExamSummary = async (req: Request, res: Response) => {
     } catch (error: any) {
         console.error('Error fetching class exam summary:', error);
         res.status(500).json({ message: 'Error fetching class exam summary', error: error.message });
+    }
+};
+// NEW: Publish results and notify students
+export const publishResults = async (req: Request, res: Response) => {
+    const { id } = req.params;
+    try {
+        const examId = parseInt(id as string, 10);
+        if (isNaN(examId)) return res.status(400).json({ message: 'Invalid exam ID' });
+
+        const exam = await Exam.findByPk(examId, {
+            include: [
+                { association: 'subject', attributes: ['name'] },
+                { association: 'class', attributes: ['id'] }
+            ]
+        });
+
+        if (!exam) return res.status(404).json({ message: 'Exam not found' });
+
+        await exam.update({ is_published: true });
+
+        // Notify all students in the class
+        const students = await Student.findAll({
+            where: { class_id: (exam as any).class_id },
+            include: [{ association: 'user', attributes: ['id'] }]
+        });
+
+        const Notification = (await import('../models/Notification')).default;
+
+        await Promise.all(students.map(student =>
+            Notification.create({
+                message: `Result Published: The results for ${exam.name} (${(exam as any).subject?.name}) are now available.`,
+                type: 'info',
+                user_id: student.user_id,
+                link: `/exams/results/${examId}`
+            })
+        ));
+
+        res.status(200).json({ message: 'Results published and notifications sent' });
+    } catch (error: any) {
+        console.error('Error publishing results:', error);
+        res.status(500).json({ message: 'Error publishing results', error: error.message });
+    }
+};
+
+// NEW: Get rank list for an exam
+export const getRankList = async (req: Request, res: Response) => {
+    const { id } = req.params;
+    try {
+        const examId = parseInt(id as string, 10);
+        if (isNaN(examId)) return res.status(400).json({ message: 'Invalid exam ID' });
+
+        const results = await Result.findAll({
+            where: { exam_id: examId },
+            include: [
+                {
+                    association: 'student',
+                    include: [{ association: 'user', attributes: ['name'] }]
+                }
+            ],
+            order: [['marks_obtained', 'DESC']]
+        });
+
+        // Add rank
+        const rankList = results.map((result, index) => ({
+            rank: index + 1,
+            studentName: (result as any).student?.user?.name,
+            marks: result.marks_obtained,
+            grade: (result as any).grade
+        }));
+
+        res.status(200).json(rankList);
+    } catch (error: any) {
+        res.status(500).json({ message: 'Error generating rank list', error: error.message });
     }
 };

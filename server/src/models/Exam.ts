@@ -10,6 +10,7 @@ class Exam extends Model {
     public total_marks!: number;
     public subject_id!: number;
     public class_id!: number;
+    public is_published!: boolean;
 }
 
 Exam.init(
@@ -44,6 +45,11 @@ Exam.init(
                 model: Class,
                 key: 'id',
             },
+        },
+        is_published: {
+            type: DataTypes.BOOLEAN,
+            allowNull: false,
+            defaultValue: false,
         },
     },
     {

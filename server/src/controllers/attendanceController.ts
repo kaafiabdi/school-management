@@ -5,32 +5,46 @@ import User from '../models/User';
 import { Op } from 'sequelize';
 import sequelize from '../config/database';
 
+const checkConsecutiveAbsences = async (studentId: number, classId: any) => {
+    try {
+        const records = await Attendance.findAll({
+            where: { student_id: studentId, class_id: classId },
+            order: [['date', 'DESC']],
+            limit: 5
+        });
+
+        let count = 0;
+        for (const record of records) {
+            if (record.status === 'absent') count++;
+            else break;
+        }
+        return count;
+    } catch (error) {
+        console.error('Error checking consecutive absences:', error);
+        return 0;
+    }
+};
+
 export const markAttendance = async (req: Request, res: Response) => {
     const t = await sequelize.transaction();
     try {
         const { classId, date, subjectId, records } = req.body;
-        // records: [{ studentId: 1, status: 'present', remarks: '' }]
 
         if (!classId || !date || !records || !Array.isArray(records)) {
             return res.status(400).json({ message: 'Invalid request data' });
         }
 
-        // Loop through records and upsert
+        const Notification = (await import('../models/Notification')).default;
+
         for (const record of records) {
             const { studentId, status, remarks } = record;
 
-            // Check if record exists for this student, date, and subject (if applicable)
             const whereClause: any = {
                 student_id: studentId,
                 date: date,
-                class_id: classId
+                class_id: classId,
+                subject_id: subjectId || null
             };
-
-            if (subjectId) {
-                whereClause.subject_id = subjectId;
-            } else {
-                whereClause.subject_id = null;
-            }
 
             const existingRecord = await Attendance.findOne({ where: whereClause, transaction: t });
 
@@ -47,22 +61,30 @@ export const markAttendance = async (req: Request, res: Response) => {
                 }, { transaction: t });
             }
 
-            // Phase 3: Parent Notification for Absences
             if (status === 'absent') {
                 const student = await Student.findByPk(studentId, {
                     transaction: t,
-                    include: [{ model: User, as: 'user', attributes: ['name'] }]
+                    include: [{ model: User, as: 'user', attributes: ['name', 'id'] }]
                 });
+
                 if (student) {
-                    try {
-                        const Notification = (await import('../models/Notification')).default;
+                    // 1. Basic Absence Notification
+                    await Notification.create({
+                        message: `Absence Alert: ${student.user?.name} was absent on ${date}.`,
+                        type: 'alert',
+                        user_id: student.user_id,
+                        link: `/attendance?studentId=${studentId}&date=${date}`
+                    }, { transaction: t });
+
+                    // 2. Consecutive Absence Check
+                    const consecutiveCount = await checkConsecutiveAbsences(studentId, classId);
+                    if (consecutiveCount >= 3) {
                         await Notification.create({
-                            message: `Student Absence Alert: ${student.user?.name || 'Your child'} was marked ABSENT on ${date}.`,
+                            message: `PRIORITY: ${student.user?.name} has been absent for ${consecutiveCount} consecutive days.`,
                             type: 'alert',
                             user_id: student.user_id,
+                            link: `/attendance/student/${studentId}`
                         }, { transaction: t });
-                    } catch (e) {
-                        console.error('Notification model not found or error:', e);
                     }
                 }
             }
@@ -95,15 +117,15 @@ export const getAttendance = async (req: Request, res: Response) => {
             whereClause.subject_id = null;
         }
 
-        const attendance = await Attendance.findAll({
-            where: whereClause,
-            include: [
-                {
-                    model: Student,
-                    include: [{ model: User, as: 'user', attributes: ['name'] }]
-                }
-            ]
-        });
+            const attendance = await Attendance.findAll({
+                where: whereClause,
+                include: [
+                    {
+                        association: 'student',
+                        include: [{ association: 'user', attributes: ['name'] }]
+                    }
+                ]
+            });
 
         res.status(200).json(attendance);
     } catch (error: any) {
@@ -148,20 +170,20 @@ export const getAttendanceStats = async (req: Request, res: Response) => {
         const startDate = new Date(Number(year), Number(month) - 1, 1);
         const endDate = new Date(Number(year), Number(month), 0);
 
-        const attendanceRecords = await Attendance.findAll({
-            where: {
-                class_id: classId,
-                date: {
-                    [Op.between]: [startDate, endDate]
-                }
-            },
-            include: [
-                {
-                    model: Student,
-                    include: [{ model: User, as: 'user', attributes: ['name'] }]
-                }
-            ]
-        });
+            const attendanceRecords = await Attendance.findAll({
+                where: {
+                    class_id: classId,
+                    date: {
+                        [Op.between]: [startDate, endDate]
+                    }
+                },
+                include: [
+                    {
+                        association: 'student',
+                        include: [{ association: 'user', attributes: ['name'] }]
+                    }
+                ]
+            });
 
         // Calculate stats
         const totalDays = new Set(attendanceRecords.map(r => r.date.toString())).size || 1;

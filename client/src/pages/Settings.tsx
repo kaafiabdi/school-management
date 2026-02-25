@@ -15,6 +15,7 @@ import {
     ChevronRight,
     School
 } from 'lucide-react';
+import { getImageUrl } from '../utils/getImageUrl';
 
 const Settings = () => {
     const { user }: any = useAuth();
@@ -88,7 +89,7 @@ const Settings = () => {
                                     <div className="relative group">
                                         <div className="w-32 h-32 bg-slate-100 rounded-[2.5rem] flex items-center justify-center border-4 border-white shadow-xl overflow-hidden">
                                             {user?.image ? (
-                                                <img src={user.image} alt="Profile" className="w-full h-full object-cover" />
+                                                <img src={getImageUrl(user.image)} alt="Profile" className="w-full h-full object-cover" />
                                             ) : (
                                                 <User className="w-12 h-12 text-slate-300" />
                                             )}

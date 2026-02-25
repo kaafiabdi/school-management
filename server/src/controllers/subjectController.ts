@@ -20,7 +20,7 @@ export const createSubject = async (req: Request, res: Response) => {
 
 export const getAllSubjects = async (req: Request, res: Response) => {
     try {
-        const { search, page = 1, limit = 10 } = req.query;
+        const { search, page = 1, limit = 100 } = req.query;
         const offset = (Number(page) - 1) * Number(limit);
 
         const whereClause: any = {};

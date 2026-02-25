@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useAuth } from '../context/AuthContext';
 import { Calendar, Check, X, Clock, Save, UserCheck, Users, Search, Heart, FileDown } from 'lucide-react';
 import api from '../services/api';
 import Button from '../components/Button';
@@ -9,6 +10,7 @@ import { useLocation } from 'react-router-dom';
 
 const Attendance = () => {
     const location = useLocation();
+    const { user }: any = useAuth();
     const [viewMode, setViewMode] = useState<'mark' | 'calendar' | 'stats'>('mark');
     const [classes, setClasses] = useState<any[]>([]);
     const [subjects, setSubjects] = useState<any[]>([]);
@@ -22,6 +24,8 @@ const Attendance = () => {
     const [searchTerm, setSearchTerm] = useState('');
     const [stats, setStats] = useState<any>(null);
     const [statsLoading, setStatsLoading] = useState(false);
+    const [studentRecords, setStudentRecords] = useState<any[]>([]);
+    const [studentLoading, setStudentLoading] = useState(false);
 
     useEffect(() => {
         const queryParams = new URLSearchParams(location.search);
@@ -119,6 +123,31 @@ const Attendance = () => {
             fetchStats();
         }
     }, [selectedClassId, date, selectedSubjectId, viewMode]);
+
+    // Student-only: fetch personal attendance
+    useEffect(() => {
+        const fetchStudentRecords = async () => {
+            if (user?.role !== 'student') return;
+            const sid = user.student?.id || user.id;
+            if (!sid) return;
+            try {
+                setStudentLoading(true);
+                const res = await api.get(`/attendance/student/${sid}`);
+                setStudentRecords(res.data || []);
+                // compute quick stats
+                const totals: any = { present: 0, absent: 0, late: 0, excused: 0, sick: 0 };
+                (res.data || []).forEach((r: any) => { totals[r.status] = (totals[r.status] || 0) + 1; });
+                const total = Object.values(totals).reduce((a: number, b: any) => a + Number(b || 0), 0) || 1;
+                const percentage = ((totals.present + (totals.late || 0)) / total) * 100;
+                setStats({ ...totals, total, percentage });
+            } catch (err) {
+                console.error('Failed to fetch student attendance', err);
+            } finally {
+                setStudentLoading(false);
+            }
+        };
+        fetchStudentRecords();
+    }, [user]);
 
     const handleStatusChange = (studentId: number, status: string) => {
         setAttendanceData(prev => ({
@@ -238,7 +267,52 @@ const Attendance = () => {
                 </div>
             </Card>
 
-            {!selectedClassId ? (
+            {/* Student-specific view */}
+            {user?.role === 'student' ? (
+                <div className="space-y-6">
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                        <Card className="p-6" noPadding>
+                            <p className="text-xs font-black text-slate-400 uppercase tracking-widest">Attendance Rate</p>
+                            <h3 className="text-3xl font-black mt-2">{statsLoading || studentLoading ? '–' : `${(stats?.percentage || 0).toFixed(1)}%`}</h3>
+                            <p className="text-sm text-slate-500 mt-2">Last 12 months overview</p>
+                        </Card>
+                        <Card className="p-6" noPadding>
+                            <p className="text-xs font-black text-slate-400 uppercase tracking-widest">Present</p>
+                            <h3 className="text-3xl font-black mt-2">{stats?.present || 0}</h3>
+                        </Card>
+                        <Card className="p-6" noPadding>
+                            <p className="text-xs font-black text-slate-400 uppercase tracking-widest">Absent</p>
+                            <h3 className="text-3xl font-black mt-2">{stats?.absent || 0}</h3>
+                        </Card>
+                    </div>
+
+                    <Card title="Attendance Calendar">
+                        <div>
+                            <AttendanceCalendar classId={user?.student?.class_id || user?.class_id || ''} />
+                        </div>
+                    </Card>
+
+                    <Card title="Recent Records">
+                        <div className="space-y-2">
+                            {studentLoading ? (
+                                <div className="py-8 text-center">Loading...</div>
+                            ) : studentRecords.length === 0 ? (
+                                <p className="text-sm text-slate-400">No attendance records yet.</p>
+                            ) : (
+                                studentRecords.slice(0, 10).map((r: any) => (
+                                    <div key={r.id} className="flex items-center justify-between">
+                                        <div>
+                                            <p className="font-bold text-sm">{new Date(r.date).toLocaleDateString()}</p>
+                                            <p className="text-xs text-slate-400">{r.status}</p>
+                                        </div>
+                                        <div className="text-sm text-slate-600">{r.remarks || ''}</div>
+                                    </div>
+                                ))
+                            )}
+                        </div>
+                    </Card>
+                </div>
+            ) : !selectedClassId ? (
                 <div className="text-center py-20 bg-slate-50 rounded-xl border border-dashed border-slate-300">
                     <div className="w-16 h-16 bg-white rounded-full flex items-center justify-center mx-auto mb-4 shadow-sm">
                         <Users className="w-8 h-8 text-blue-400" />

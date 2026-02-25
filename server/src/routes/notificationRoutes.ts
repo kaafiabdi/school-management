@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { createNotification, getMyNotifications, markAsRead } from '../controllers/notificationController';
-import { authenticate, authorize } from '../middleware/authMiddleware';
+import { authenticateToken as authenticate, authorize } from '../middleware/authMiddleware';
 
 const router = Router();
 

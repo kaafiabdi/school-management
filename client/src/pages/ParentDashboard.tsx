@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import Card from '../components/Card';
 import { Users, GraduationCap, TrendingUp, Calendar, User, ArrowRight } from 'lucide-react';
 import api from '../services/api';
+import { getImageUrl } from '../utils/getImageUrl';
 import AttendanceCalendar from '../components/AttendanceStats'; // Reusing stats component if possible or create new
 
 const ParentDashboard = () => {
@@ -89,7 +90,7 @@ const ParentDashboard = () => {
                                 <div className="flex items-center gap-4">
                                     <div className="w-16 h-16 rounded-full bg-blue-100 flex items-center justify-center text-blue-600 font-bold text-2xl border-4 border-white shadow-sm">
                                         {child.profile_picture ? (
-                                            <img src={child.profile_picture} alt={child.name} className="w-full h-full rounded-full object-cover" />
+                                            <img src={getImageUrl(child.profile_picture)} alt={child.name} className="w-full h-full rounded-full object-cover" />
                                         ) : (
                                             child.name?.charAt(0).toUpperCase() || 'C'
                                         )}

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Users, BookOpen, GraduationCap, ChevronRight, Trash2 } from 'lucide-react';
+import { Users, BookOpen, GraduationCap, ChevronRight, Trash2, Edit2 } from 'lucide-react';
 import Card from './Card';
 import Button from './Button';
 
@@ -8,9 +8,10 @@ interface ClassCardProps {
     onAssignSubject: (classItem: any) => void;
     onViewStudents: (classItem: any) => void;
     onDeleteClass?: (classItem: any) => void;
+    onEditClass?: (classItem: any) => void;
 }
 
-const ClassCard: React.FC<ClassCardProps> = ({ classItem, onAssignSubject, onViewStudents, onDeleteClass }) => {
+const ClassCard: React.FC<ClassCardProps> = ({ classItem, onAssignSubject, onViewStudents, onDeleteClass, onEditClass }) => {
     return (
         <Card className="flex flex-col h-full hover:shadow-xl hover:shadow-blue-500/5 transition-all duration-300 border-none group isolate overflow-hidden relative">
             <div className="absolute top-0 right-0 p-4 opacity-[0.03] group-hover:opacity-[0.08] transition-opacity -mr-4 -mt-4 transform rotate-12 pointer-events-none">
@@ -29,15 +30,26 @@ const ClassCard: React.FC<ClassCardProps> = ({ classItem, onAssignSubject, onVie
                         <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest leading-none">Primary Wing</span>
                     </div>
                 </div>
-                {onDeleteClass && (
-                    <button
-                        onClick={() => onDeleteClass(classItem)}
-                        className="text-slate-300 hover:text-red-600 hover:bg-red-50 p-2 rounded-xl transition-all opacity-0 group-hover:opacity-100"
-                        title="Delete Class"
-                    >
-                        <Trash2 className="w-4 h-4" />
-                    </button>
-                )}
+                <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                    {onEditClass && (
+                        <button
+                            onClick={() => onEditClass(classItem)}
+                            className="text-slate-300 hover:text-blue-600 hover:bg-blue-50 p-2 rounded-xl transition-all"
+                            title="Edit Class"
+                        >
+                            <Edit2 className="w-4 h-4" />
+                        </button>
+                    )}
+                    {onDeleteClass && (
+                        <button
+                            onClick={() => onDeleteClass(classItem)}
+                            className="text-slate-300 hover:text-red-600 hover:bg-red-50 p-2 rounded-xl transition-all"
+                            title="Delete Class"
+                        >
+                            <Trash2 className="w-4 h-4" />
+                        </button>
+                    )}
+                </div>
             </div>
 
             <div className="space-y-4 mb-8 flex-grow">

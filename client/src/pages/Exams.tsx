@@ -15,6 +15,8 @@ import {
 } from 'lucide-react';
 import Table from '../components/Table';
 import Card from '../components/Card';
+import ExamForm from '../components/ExamForm';
+import ExamDetailsModal from '../components/ExamDetailsModal';
 
 const Exams = () => {
     const { user }: any = useAuth();
@@ -22,17 +24,19 @@ const Exams = () => {
     const [results, setResults] = useState<Result[]>([]);
     const [viewMode, setViewMode] = useState<'exams' | 'results'>('results');
     const [loading, setLoading] = useState(true);
+    const [isFormOpen, setIsFormOpen] = useState(false);
+    const [selectedExamId, setSelectedExamId] = useState<number | null>(null);
 
     useEffect(() => {
         const fetchData = async () => {
             try {
                 if (user?.role === 'student') {
                     setViewMode('results');
-                    const res = await api.get(`/exam/results/student/${user.id}`);
+                    const res = await api.get(`/exams/student/${user.student?.id || user.id}`);
                     setResults(res.data || []);
                 } else {
                     setViewMode('exams');
-                    const res = await api.get('/exam');
+                    const res = await api.get('/exams');
                     setExams(res.data || []);
                 }
             } catch (error) {
@@ -134,6 +138,9 @@ const Exams = () => {
                     >
                         Schedule
                     </button>
+                    {user?.role === 'admin' && (
+                        <button onClick={() => setIsFormOpen(true)} className="ml-3 px-4 py-2 rounded-lg bg-white text-sm font-bold">Create Exam</button>
+                    )}
                     <button
                         onClick={() => setViewMode('results')}
                         className={`px-5 py-2.5 rounded-xl text-sm font-bold transition-all duration-300 ${viewMode === 'results'
@@ -239,7 +246,7 @@ const Exams = () => {
                                 </div>
                             </div>
 
-                            <button className="w-full flex items-center justify-center gap-2 py-4 bg-slate-50 text-[10px] font-black uppercase tracking-[0.2em] text-slate-400 hover:bg-primary hover:text-white transition-all border-t border-slate-100">
+                            <button onClick={() => setSelectedExamId(exam.id)} className="w-full flex items-center justify-center gap-2 py-4 bg-slate-50 text-[10px] font-black uppercase tracking-[0.2em] text-slate-400 hover:bg-primary hover:text-white transition-all border-t border-slate-100">
                                 View Exam Details
                                 <ChevronRight className="w-4 h-4" />
                             </button>
@@ -261,6 +268,8 @@ const Exams = () => {
                     )}
                 </div>
             )}
+            <ExamForm isOpen={isFormOpen} onClose={() => setIsFormOpen(false)} onSuccess={() => { setIsFormOpen(false); window.location.reload(); }} />
+            <ExamDetailsModal isOpen={!!selectedExamId} examId={selectedExamId} onClose={() => setSelectedExamId(null)} onResultsUpdated={() => { setSelectedExamId(null); window.location.reload(); }} />
         </div>
     );
 };

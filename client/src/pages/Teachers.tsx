@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Plus, Search, Filter, LayoutGrid, List as ListIcon, Trash2, Edit } from 'lucide-react';
 import api from '../services/api';
+import { getImageUrl } from '../utils/getImageUrl';
 import TeacherCard from '../components/TeacherCard';
 import TeacherForm from '../components/TeacherForm';
 import Table from '../components/Table';
@@ -55,6 +56,7 @@ const Teachers = () => {
     };
 
     const handleFormSuccess = () => {
+        setSearchTerm('');
         fetchTeachers();
         setIsFormOpen(false);
         setSelectedTeacher(null);
@@ -72,7 +74,7 @@ const Teachers = () => {
                 <div className="flex items-center gap-3">
                     <div className="w-10 h-10 bg-green-100 rounded-full flex items-center justify-center text-green-600 font-bold overflow-hidden">
                         {teacher.profile_picture ? (
-                            <img src={teacher.profile_picture} alt={teacher.name} className="w-full h-full object-cover" />
+                            <img src={getImageUrl(teacher.profile_picture)} alt={teacher.name} className="w-full h-full object-cover" />
                         ) : (
                             <span>{teacher.user?.name?.charAt(0).toUpperCase() || 'T'}</span>
                         )}

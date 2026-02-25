@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, Users, Mail, Hash, GraduationCap, Search, User } from 'lucide-react';
 import api from '../services/api';
+import { getImageUrl } from '../utils/getImageUrl';
 import Button from './Button';
 import Input from './Input';
 
@@ -101,7 +102,7 @@ const EnrolledStudentsModal: React.FC<EnrolledStudentsModalProps> = ({ isOpen, o
                                     <div className="relative">
                                         <div className="w-14 h-14 bg-slate-50 rounded-2xl flex items-center justify-center group-hover:bg-blue-50 transition-colors border border-slate-100 group-hover:border-blue-100 text-slate-400 group-hover:text-blue-500">
                                             {student.profile_picture ? (
-                                                <img src={student.profile_picture} alt={student.user?.name} className="w-full h-full object-cover rounded-2xl" />
+                                                <img src={getImageUrl(student.profile_picture)} alt={student.user?.name} className="w-full h-full object-cover rounded-2xl" />
                                             ) : (
                                                 <User className="w-6 h-6 stroke-[2.5]" />
                                             )}

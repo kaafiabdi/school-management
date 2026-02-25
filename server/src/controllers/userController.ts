@@ -5,6 +5,8 @@ import Teacher from '../models/Teacher';
 
 import bcrypt from 'bcryptjs';
 import sequelize from '../config/database';
+import fs from 'fs';
+import path from 'path';
 
 export const createUser = async (req: Request, res: Response) => {
     const t = await sequelize.transaction();
@@ -36,6 +38,8 @@ export const createUser = async (req: Request, res: Response) => {
             role
         }, { transaction: t });
 
+        const getBaseUrl = () => process.env.BASE_URL || `http://localhost:${process.env.PORT || 5000}`;
+
         if (role === 'student') {
             // Clean class_id
             const cleanedData = {
@@ -43,14 +47,18 @@ export const createUser = async (req: Request, res: Response) => {
                 class_id: (additionalData.class_id === '' || additionalData.class_id === 0) ? null : additionalData.class_id,
                 parent_id: (additionalData.parent_id === '' || additionalData.parent_id === 0) ? null : additionalData.parent_id
             };
+            const profile_picture = (req as any).file ? `${getBaseUrl()}/uploads/${(req as any).file.filename}` : null;
             await Student.create({
                 user_id: newUser.id,
                 ...cleanedData,
+                profile_picture
             }, { transaction: t });
         } else if (role === 'teacher') {
+            const profile_picture = (req as any).file ? `${getBaseUrl()}/uploads/${(req as any).file.filename}` : null;
             await Teacher.create({
                 user_id: newUser.id,
                 ...additionalData,
+                profile_picture
             }, { transaction: t });
         }
 
@@ -71,8 +79,8 @@ export const getUsers = async (req: Request, res: Response) => {
     try {
         const users = await User.findAll({
             include: [
-                { model: Student, required: false },
-                { model: Teacher, required: false },
+                { association: 'student', required: false },
+                { association: 'teacher', required: false },
             ],
         });
         res.status(200).json(users);
@@ -84,7 +92,7 @@ export const getUsers = async (req: Request, res: Response) => {
 export const getStudents = async (req: Request, res: Response) => {
     try {
         const students = await Student.findAll({
-            include: [{ model: User, attributes: ['name', 'email'] }],
+            include: [{ association: 'user', attributes: ['name', 'email'] }],
         });
         res.status(200).json(students);
     } catch (error) {
@@ -95,7 +103,7 @@ export const getStudents = async (req: Request, res: Response) => {
 export const getTeachers = async (req: Request, res: Response) => {
     try {
         const teachers = await Teacher.findAll({
-            include: [{ model: User, attributes: ['name', 'email'] }],
+            include: [{ association: 'user', attributes: ['name', 'email'] }],
         });
         res.status(200).json(teachers);
     } catch (error) {

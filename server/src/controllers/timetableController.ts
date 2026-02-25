@@ -14,19 +14,9 @@ const checkConflicts = async (
 ) => {
     const whereClause: any = {
         day_of_week: dayOfWeek,
-        [Op.or]: [
-            {
-                start_time: { [Op.between]: [startTime, endTime] }
-            },
-            {
-                end_time: { [Op.between]: [startTime, endTime] }
-            },
-            {
-                [Op.and]: [
-                    { start_time: { [Op.lte]: startTime } },
-                    { end_time: { [Op.gte]: endTime } }
-                ]
-            }
+        [Op.and]: [
+            { start_time: { [Op.lt]: endTime } },
+            { end_time: { [Op.gt]: startTime } }
         ]
     };
 
@@ -158,7 +148,19 @@ export const getTimetableByTeacher = async (req: Request, res: Response) => {
 
 export const getAllTimetable = async (req: Request, res: Response) => {
     try {
+        const { classId, teacherId } = req.query;
+        const whereClause: any = {};
+
+        if (classId) {
+            whereClause.class_id = parseInt(classId as string, 10);
+        }
+
+        if (teacherId) {
+            whereClause.teacher_id = parseInt(teacherId as string, 10);
+        }
+
         const timetable = await Timetable.findAll({
+            where: whereClause,
             include: [
                 { model: Subject, as: 'subject', attributes: ['name', 'code'] },
                 { model: Teacher, as: 'teacher', include: [{ model: User, as: 'user' }] },

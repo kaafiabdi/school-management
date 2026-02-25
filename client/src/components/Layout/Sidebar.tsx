@@ -82,6 +82,16 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
         items: group.items.filter(item => item.roles.includes(user?.role || ''))
     })).filter(group => group.items.length > 0);
 
+    // Student-specific compact menu
+    const studentMenu = [
+        { icon: LayoutDashboard, label: 'Dashboard', path: '/' },
+        { icon: FileText, label: 'Results', path: '/exams' },
+        { icon: Calendar, label: 'Attendance', path: '/attendance' },
+        { icon: DollarSign, label: 'Fees', path: '/fees' },
+        { icon: Clock, label: 'Timetable', path: '/timetable' },
+        { icon: SettingsIcon, label: 'Profile', path: '/profile' }
+    ];
+
     return (
         <>
             {/* Mobile Overlay */}
@@ -131,46 +141,69 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
 
                 {/* Navigation Items */}
                 <div className="flex-1 overflow-y-auto py-6 px-4 space-y-6 custom-scrollbar">
-                    {filteredGroups.map((group) => (
-                        <div key={group.title}>
-                            {/* Group Header (only if not Overview, or just style it differently) */}
-                            {group.title !== 'Overview' ? (
-                                <button
-                                    onClick={() => toggleGroup(group.title)}
-                                    className="w-full flex items-center justify-between text-xs font-bold text-slate-400 uppercase tracking-wider mb-3 px-2 hover:text-slate-600 transition-colors"
+                    {user?.role === 'student' ? (
+                        <div className="space-y-1">
+                            {studentMenu.map(item => (
+                                <NavLink
+                                    key={item.path}
+                                    to={item.path}
+                                    onClick={() => window.innerWidth < 1024 && onClose()}
+                                    className={({ isActive }) => `
+                                        flex items-center px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 group
+                                        ${isActive
+                                            ? 'bg-primary text-white shadow-md shadow-blue-500/20'
+                                            : 'text-slate-600 hover:bg-slate-50 hover:text-primary'
+                                        }
+                                    `}
                                 >
-                                    {group.title}
-                                    {expandedGroups.includes(group.title) ? (
-                                        <ChevronDown className="w-3 h-3" />
-                                    ) : (
-                                        <ChevronRight className="w-3 h-3" />
-                                    )}
-                                </button>
-                            ) : null}
-
-                            {/* Group Items */}
-                            <div className={`space-y-1 ${(group.title !== 'Overview' && !expandedGroups.includes(group.title)) ? 'hidden' : ''}`}>
-                                {group.items.map((item) => (
-                                    <NavLink
-                                        key={item.path}
-                                        to={item.path}
-                                        onClick={() => window.innerWidth < 1024 && onClose()}
-                                        className={({ isActive }) => `
-                                            flex items-center px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 group
-                                            ${isActive
-                                                ? 'bg-primary text-white shadow-md shadow-blue-500/20'
-                                                : 'text-slate-600 hover:bg-slate-50 hover:text-primary'
-                                            }
-                                        `}
-                                    >
-                                        <item.icon className="w-5 h-5 mr-3 opacity-90" />
-                                        {item.label}
-                                        <ChevronRight className={`ml-auto w-4 h-4 opacity-0 -translate-x-2 transition-all duration-200 group-hover:opacity-100 group-hover:translate-x-0`} />
-                                    </NavLink>
-                                ))}
-                            </div>
+                                    <item.icon className="w-5 h-5 mr-3 opacity-90" />
+                                    {item.label}
+                                    <ChevronRight className={`ml-auto w-4 h-4 opacity-0 -translate-x-2 transition-all duration-200 group-hover:opacity-100 group-hover:translate-x-0`} />
+                                </NavLink>
+                            ))}
                         </div>
-                    ))}
+                    ) : (
+                        filteredGroups.map((group) => (
+                            <div key={group.title}>
+                                {/* Group Header (only if not Overview, or just style it differently) */}
+                                {group.title !== 'Overview' ? (
+                                    <button
+                                        onClick={() => toggleGroup(group.title)}
+                                        className="w-full flex items-center justify-between text-xs font-bold text-slate-400 uppercase tracking-wider mb-3 px-2 hover:text-slate-600 transition-colors"
+                                    >
+                                        {group.title}
+                                        {expandedGroups.includes(group.title) ? (
+                                            <ChevronDown className="w-3 h-3" />
+                                        ) : (
+                                            <ChevronRight className="w-3 h-3" />
+                                        )}
+                                    </button>
+                                ) : null}
+
+                                {/* Group Items */}
+                                <div className={`space-y-1 ${(group.title !== 'Overview' && !expandedGroups.includes(group.title)) ? 'hidden' : ''}`}>
+                                    {group.items.map((item) => (
+                                        <NavLink
+                                            key={item.path}
+                                            to={item.path}
+                                            onClick={() => window.innerWidth < 1024 && onClose()}
+                                            className={({ isActive }) => `
+                                                flex items-center px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 group
+                                                ${isActive
+                                                    ? 'bg-primary text-white shadow-md shadow-blue-500/20'
+                                                    : 'text-slate-600 hover:bg-slate-50 hover:text-primary'
+                                                }
+                                            `}
+                                        >
+                                            <item.icon className="w-5 h-5 mr-3 opacity-90" />
+                                            {item.label}
+                                            <ChevronRight className={`ml-auto w-4 h-4 opacity-0 -translate-x-2 transition-all duration-200 group-hover:opacity-100 group-hover:translate-x-0`} />
+                                        </NavLink>
+                                    ))}
+                                </div>
+                            </div>
+                        ))
+                    )}
                 </div>
 
                 {/* User Profile Summary (Bottom) */}

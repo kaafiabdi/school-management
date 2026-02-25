@@ -201,6 +201,14 @@ const Header: React.FC<HeaderProps> = ({ toggleSidebar }) => {
                         <span className="absolute top-2 right-2 w-2 h-2 bg-rose-500 rounded-full ring-2 ring-white"></span>
                     </button>
 
+                        {/* Quick logout for students (visible next to profile for easy access) */}
+                        {user?.role && user.role.toString().toLowerCase() === 'student' && (
+                            <button onClick={handleLogout} className="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium text-rose-500 bg-rose-50 rounded-lg hover:bg-rose-100 transition ml-2">
+                                <LogOut className="w-4 h-4" />
+                                <span className="hidden sm:inline">Logout</span>
+                            </button>
+                        )}
+
                     {/* Profile Dropdown */}
                     <div className="relative">
                         <button
